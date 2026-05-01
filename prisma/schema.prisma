@@ -1,0 +1,130 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id        String     @id @default(uuid())
+  email     String     @unique
+  password  String
+  name      String?
+  role      String     @default("analyst")
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+  watchlists Watchlist[]
+  cases      Case[]
+  apiKeys    ApiKey[]
+}
+
+model ApiKey {
+  id        String   @id @default(uuid())
+  name      String
+  keyHash   String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  lastUsed  DateTime?
+}
+
+model Indicator {
+  id          String    @id @default(uuid())
+  value       String    @unique
+  type        String    // ip | domain | url | md5 | sha256 | cve | email
+  verdict     String    @default("unknown")
+  riskScore   Int       @default(0)
+  confidence  Int       @default(0)
+  firstSeen   DateTime?
+  lastSeen    DateTime?
+  cachedAt    DateTime  @default(now())
+  reports     SourceReport[]
+  tags        IndicatorTag[]
+  watchlistItems WatchlistItem[]
+  caseItems   CaseIndicator[]
+}
+
+model SourceReport {
+  id          String    @id @default(uuid())
+  source      String    // virustotal | abuseipdb | otx | shodan | urlhaus | phishtank | cisa_kev
+  verdict     String
+  confidence  Int       @default(0)
+  rawJson     Json
+  fetchedAt   DateTime  @default(now())
+  indicator   Indicator @relation(fields: [indicatorId], references: [id], onDelete: Cascade)
+  indicatorId String
+  @@unique([indicatorId, source])
+}
+
+model Tag {
+  id         String         @id @default(uuid())
+  name       String         @unique
+  indicators IndicatorTag[]
+}
+
+model IndicatorTag {
+  indicator   Indicator @relation(fields: [indicatorId], references: [id], onDelete: Cascade)
+  indicatorId String
+  tag         Tag       @relation(fields: [tagId], references: [id], onDelete: Cascade)
+  tagId       String
+  @@id([indicatorId, tagId])
+}
+
+model Watchlist {
+  id          String          @id @default(uuid())
+  name        String
+  query       String
+  type        String          @default("search")
+  channel     String          @default("email")
+  frequency   String          @default("real-time")
+  status      String          @default("active")
+  userId      String
+  user        User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items       WatchlistItem[]
+  alerts      Alert[]
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+}
+
+model WatchlistItem {
+  id           String    @id @default(uuid())
+  watchlist    Watchlist @relation(fields: [watchlistId], references: [id], onDelete: Cascade)
+  watchlistId  String
+  indicator    Indicator @relation(fields: [indicatorId], references: [id], onDelete: Cascade)
+  indicatorId  String
+  addedAt      DateTime  @default(now())
+}
+
+model Alert {
+  id          String     @id @default(uuid())
+  title       String
+  description String
+  severity    String     @default("medium")
+  status      String     @default("new") // new | acknowledged | dismissed
+  watchlist   Watchlist? @relation(fields: [watchlistId], references: [id])
+  watchlistId String?
+  createdAt   DateTime   @default(now())
+}
+
+model Case {
+  id          String          @id @default(uuid())
+  title       String
+  summary     String?
+  severity    String          @default("medium")
+  status      String          @default("open")
+  userId      String
+  user        User            @relation(fields: [userId], references: [id])
+  indicators  CaseIndicator[]
+  tags        String[]
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+}
+
+model CaseIndicator {
+  case        Case      @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  caseId      String
+  indicator   Indicator @relation(fields: [indicatorId], references: [id], onDelete: Cascade)
+  indicatorId String
+  @@id([caseId, indicatorId])
+}
